@@ -33,7 +33,7 @@ class PluginTest(unittest.TestCase):
         self.home = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.home)
         for patcher in (patch.object(config, "data_folder_path", self.home),
-                        patch.dict(os.environ, {"HOME": self.home}),
+                        patch.dict(os.environ, {"HOME": self.home, "USERPROFILE": self.home}),
                         patch.object(core, "downloads", SimpleNamespace(transfers={}), create=True),
                         patch.object(core, "users", SimpleNamespace(login_status=2), create=True),
                         patch.object(seek.Plugin, "log")):

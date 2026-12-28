@@ -20,6 +20,7 @@ jobs:
         nicotine: ["3.3.10", "3.3.11", master]
     name: ${{ matrix.system }}, Nicotine+ ${{ matrix.nicotine }}
     runs-on: ${{ matrix.system }}
+    continue-on-error: ${{ matrix.nicotine == 'master' }}     # Nobody uses that one yet
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -32,3 +33,42 @@ jobs:
           python-version: "3.12"
       - run: python tests/run.py nicotine-plus
       - run: python build.py
+
+  linux-window:
+    strategy:
+      fail-fast: false
+      matrix:
+        gtk: [3, 4]
+    name: Window on Linux, GTK ${{ matrix.gtk }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: nicotine-plus/nicotine-plus
+          ref: "3.3.11"
+          path: nicotine-plus
+      - run: sudo apt-get update && sudo apt-get install -y xvfb dbus-x11 python3-gi gir1.2-gtk-3.0 gir1.2-gtk-4.0 gir1.2-adw-1 gvfs
+      - run: dbus-run-session -- xvfb-run -a /usr/bin/python3 tests/test_window.py
+        env:
+          PYTHONPATH: nicotine-plus
+          NICOTINE_GTK_VERSION: ${{ matrix.gtk }}
+
+  windows-window:
+    name: Window on Windows
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: nicotine-plus/nicotine-plus
+          ref: "3.3.11"
+          path: nicotine-plus
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gtk4 mingw-w64-ucrt-x86_64-libadwaita mingw-w64-ucrt-x86_64-python-gobject
+      - run: PYTHONPATH="$(cygpath -w "$PWD/nicotine-plus")" python tests/test_window.py

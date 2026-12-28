@@ -87,7 +87,7 @@ Seek can only look at your YouTube account, not change it. While your project is
 
 ## Installing
 
-You need [Nicotine+](https://nicotine-plus.org/) 3.3.10 or newer.
+You need [Nicotine+](https://nicotine-plus.org/) 3.3.10 or 3.3.11. The next big version of Nicotine+ is still being built, and Seek will need an update for it.
 
 1. Download the `seek-….zip` file of the newest version from the [releases page](https://github.com/IvaKap/seek-nicotine-plugin/releases), and unzip it. You get a folder called `seek`. (The files called "Source code" are not what you need.)
 2. In Nicotine+, open **Preferences → Plugins**, switch on **Enable plugins**, and click **Add Plugins**. This opens the plugins folder.
@@ -131,7 +131,7 @@ Code is welcome too. Everything uses only what comes with Nicotine+ and Seek, so
 python3 tests/run.py /path/to/nicotine-plus
 ```
 
-They also run on GitHub for every change, on all three systems and with three versions of Nicotine+. `python3 build.py` makes the zip.
+They also run on GitHub for every change, on all three systems. One of them opens a real Nicotine+ window, if GTK is installed. `python3 build.py` makes the zip.
 
 Only `seek_ui.py`, `seek_search.py`, `seek_review.py`, `seek_catalogues.py`, `seek_import.py` and `seek_tidy.py` depend on how the Nicotine+ window is built. If an update breaks them, links and quality checks keep working and results still appear in the log. Automatic downloads stop, because there would be nowhere to review them.
 

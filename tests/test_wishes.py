@@ -103,7 +103,7 @@ class WishesTest(unittest.TestCase):
         self.wishes.tick()
 
     def files(self, folder):
-        return sorted(os.path.relpath(os.path.join(root, name), folder)
+        return sorted(os.path.relpath(os.path.join(root, name), folder).replace(os.sep, "/")
                       for root, _folders, names in os.walk(folder) for name in names)
 
     def downloading(self):

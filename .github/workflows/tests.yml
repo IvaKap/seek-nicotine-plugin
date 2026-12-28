@@ -5,8 +5,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: "0 6 * * 1"     # Nicotine+ changes too
 
 permissions:
   contents: read
@@ -16,11 +14,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: [windows-latest, macos-latest, ubuntu-latest]
-        nicotine: ["3.3.10", "3.3.11", master]
+        system: [windows-latest, macos-15, ubuntu-latest]
+        nicotine: ["3.3.10", "3.3.11"]
     name: ${{ matrix.system }}, Nicotine+ ${{ matrix.nicotine }}
     runs-on: ${{ matrix.system }}
-    continue-on-error: ${{ matrix.nicotine == 'master' }}     # Nobody uses that one yet
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4

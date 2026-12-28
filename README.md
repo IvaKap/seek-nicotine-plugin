@@ -6,7 +6,7 @@ Let your wishlist download itself, find out if that FLAC is really a FLAC, see w
 
 ![A wish that has been downloaded, with its spectrogram and the buttons Keep and Reject](docs/wishes.png)
 
-> **This is a beta.** It is made and used on a Mac. On Windows and Linux only the automatic tests have run so far, so [please tell me how it goes](#helping-out).
+> **This is a beta.** It is made and used on a Mac. On Windows and Linux an automatic test opens Nicotine+ and tries the main parts, but no person has used it there yet, so [please tell me how it goes](#helping-out).
 
 ## What it does
 
@@ -123,7 +123,7 @@ So Seek stopped trying to replace Nicotine+ and became a plugin for it: the part
 
 ## Helping out
 
-Seek is made and tested by one person on a Mac. On Windows and Linux, automatic tests cover what happens behind the scenes, but **nobody has tried the windows and buttons there yet.** If you use either, trying it and [opening an issue](https://github.com/IvaKap/seek-nicotine-plugin/issues/new/choose) about what happened is the most useful thing you can do, even if everything worked. Please include your Nicotine+ version and any lines starting with "Seek:" from its log.
+Seek is made and tested by one person on a Mac. On Windows and Linux, an automatic test opens a real Nicotine+ window and tries the main parts. **No person has used Seek there yet,** and real downloads have never been tried. If you use either, trying it and [opening an issue](https://github.com/IvaKap/seek-nicotine-plugin/issues/new/choose) about what happened is the most useful thing you can do, even if everything worked. Please include your Nicotine+ version and any lines starting with "Seek:" from its log.
 
 Code is welcome too. Everything uses only what comes with Nicotine+ and Seek, so there is nothing to install. Get the Nicotine+ source code, and run all tests with:
 

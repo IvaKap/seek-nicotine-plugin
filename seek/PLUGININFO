@@ -1,0 +1,4 @@
+Version = "0.5.0"
+Authors = ["Mind.2"]
+Name = "Seek"
+Description = "Downloads what your wishlist finds and holds it until you have decided. Picks the best search results, warns about fake quality, lists what you are missing from a label or artist, imports playlists and wantlists, turns links into searches, fixes tags and covers, and shows who delivers.\n\nReading most files on Windows and Linux needs ffmpeg."

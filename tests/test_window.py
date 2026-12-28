@@ -16,6 +16,7 @@ FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "seek")
 
 DRIVER = '''
 import json, os, sys, traceback
+from unittest.mock import patch
 from pynicotine.core import core
 from pynicotine.events import events
 from pynicotine.pluginsystem import BasePlugin
@@ -27,8 +28,9 @@ report = {"steps": [], "problems": []}
 class Plugin(BasePlugin):
 
     def loaded_notification(self):
-        for delay, step in ((4, self.look), (5, self.search), (8, self.results), (9, self.windows), (11, self.trash),
-                            (12, self.update), (14, self.leave)):
+        for delay, step in ((4, self.look), (5, self.search), (8, self.results), (9, self.windows), (10, self.columns),
+                            (11, self.spectrum), (12, self.bigger), (14, self.bigger_picture), (15, self.trash),
+                            (16, self.update), (18, self.leave)):
             events.schedule(delay=delay, callback=self.safely(step))
 
     def safely(self, step):
@@ -74,6 +76,80 @@ class Plugin(BasePlugin):
     def windows(self):
         self.seek.ui.review.on_import()
         assert self.seek.ui.review.importer is not None
+
+    def columns(self):
+        """A column that has been last gets its width back, and stays that way for the last one."""
+        for page in (self.window.downloads, self.window.uploads, self.window.search.pages[self.token]):
+            view = page.tree_view.widget
+            old = view.get_columns()
+            column = [column for column in old if column.id == "size"][0]
+            before = old[old.index(column) - 1]
+            column.set_fixed_width(171)
+            view.move_column_after(column, old[-1])
+            assert column.get_fixed_width() == 171, column.get_fixed_width()
+            view.move_column_after(column, before)
+            assert [c.id for c in view.get_columns()] == [c.id for c in old]
+            assert column.get_fixed_width() == 171, column.get_fixed_width()
+            assert column.get_resizable()
+
+    def spectrum(self):
+        """Opens the window of a checked file and makes it bigger."""
+        spectrum = sys.modules["seek_spectrum"]
+        key = self.seek.key("anna", "x\\\\Tone.flac")
+        self.seek.results[key] = {"level": "good", "short": "full range", "text": "Fine.", "nyquist": 22050}
+        os.makedirs(os.path.dirname(self.seek.picture_path(key)), exist_ok=True)
+        with open(self.seek.picture_path(key), "wb") as handle:
+            handle.write(spectrum._picture([[i + 1 for i in range(2048)]] * spectrum.WINDOWS, None, 22050))
+        self.seek.ui.show("anna", "x\\\\Tone.flac")
+        self.dialog = self.seek.ui.dialogs[key]
+        self._check_again(key)
+
+    def _check_again(self, key):
+        """A picture from an older version is drawn again, but only when the file is still there."""
+        from types import SimpleNamespace
+        transfer = SimpleNamespace(username="anna", virtual_path="x\\\\Tone.flac", size=1, folder_path="")
+        asked = []
+        with (patch.object(self.window.downloads, "selected_transfers", [transfer]),
+              patch.object(self.seek, "check", lambda *args: asked.append(args[-1]))):
+            for height, exists, expected in ((360, False, []), (360, True, ["/Tone.flac"]),
+                                             (720, True, ["/Tone.flac"])):
+                with open(self.seek.picture_path(key), "rb+") as handle:
+                    handle.seek(20)
+                    handle.write(height.to_bytes(4, "big"))
+                with patch.object(type(core.downloads), "get_complete_download_file_path",
+                                  lambda *_args: ("/Tone.flac", exists)):
+                    self.seek.ui.on_check()
+                assert asked == expected, (height, exists, asked)
+                assert key not in self.seek.failed
+
+    def _overlay(self):
+        from gi.repository import Gtk
+        box = self.dialog.box
+        children = list(box) if report["gtk"] >= 4 else box.get_children()
+        return [child for child in children if isinstance(child, Gtk.Overlay)][0]
+
+    def bigger(self):
+        text = self.dialog.box.get_first_child() if report["gtk"] >= 4 else self.dialog.box.get_children()[0]
+        assert not text.get_selection_bounds() or not any(text.get_selection_bounds()[-2:]), "the text is selected"
+        self.size = (self._overlay().get_allocated_width(), self._overlay().get_allocated_height())
+        assert min(self.size) > 100, self.size
+        window = self.dialog.window
+        (window.set_default_size if report["gtk"] >= 4 else window.resize)(self.size[0] + 236, self.size[1] + 350)
+
+    def bigger_picture(self):
+        from gi.repository import Gtk
+        overlay = self._overlay()
+        width, height = overlay.get_allocated_width(), overlay.get_allocated_height()
+        assert width > self.size[0] + 50 and height > self.size[1] + 50, (self.size, width, height)
+        children = list(overlay) if report["gtk"] >= 4 else overlay.get_children()
+        marks = [child for child in children if isinstance(child, Gtk.Label)]
+        assert len(marks) == 4, marks
+        for mark in marks:
+            hz = int(mark.get_text().split()[0]) * 1000
+            top = mark.translate_coordinates(overlay, 0, 0)[-1]
+            middle = top + mark.get_allocated_height() / 2
+            assert abs(middle - height * (1 - hz / 22050)) < 3, (hz, middle, height)
+        self.dialog.window.close()
 
     def trash(self):
         path = os.path.join(os.path.expanduser("~"), "seek-test-for-the-trash.txt")

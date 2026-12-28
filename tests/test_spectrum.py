@@ -67,6 +67,14 @@ class Files(unittest.TestCase):
         self.assertEqual(finding["short"], "full range")
         self.assertTrue(finding["png"].startswith(b"\x89PNG"))
 
+        picture = os.path.join(self.folder, "noise.png")
+        self.assertFalse(spectrum.is_current(picture))
+        with open(picture, "wb") as handle:
+            handle.write(finding["png"])
+        self.assertTrue(spectrum.is_current(picture))
+        with patch.object(spectrum, "HEIGHT", 1440):
+            self.assertFalse(spectrum.is_current(picture))
+
     def test_fft_finds_a_tone(self):
         path = self.write("tone.wav", [int(9000 * math.sin(2 * math.pi * 5000 * i / 44100)) for i in range(88200)])
         with wave.open(path) as audio:

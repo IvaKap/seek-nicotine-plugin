@@ -56,7 +56,7 @@ Paste the key or token in **Preferences → Plugins → Seek → Settings**. You
 | · fades by 17 kHz | Little up there, but no sign of converting. Common in old or dark recordings |
 | ⚠ stops at 16 kHz | Cut off sharply. It was probably converted from a smaller file |
 
-Right-click any finished download and choose **Check Quality…** to see the spectrogram and an explanation.
+Right-click any finished download and choose **Check Quality…** to see the spectrogram and an explanation. Make the window bigger to see more.
 
 This is a hint, not proof. Tried on 39 real recordings and 39 copies made from MP3 and AAC, it noticed 36 of the copies and suspected one of the real recordings. Seek never deletes or hides anything because of it. Listen, look, and decide for yourself.
 
@@ -69,6 +69,8 @@ This is a hint, not proof. Tried on 39 real recordings and 39 copies made from M
 **Turns links into searches.** Paste a YouTube, Bandcamp or Discogs link into the normal search box. A moment later it turns into the artist and title. Read it, change it if you like, and press Enter.
 
 **Shows who delivers.** `name ↓12` means you have downloaded 12 files from that user, and `name ↓9 of 19` that 10 others never arrived. It shows in your search results and downloads, and it starts from your current download list.
+
+**Keeps your columns in shape.** In Nicotine+, a column that you move to the end of a list loses its width, and stays narrow when you move it back. With Seek, columns in your search results, downloads and uploads keep their width.
 
 Nearly everything can be switched off in the plugin's settings.
 

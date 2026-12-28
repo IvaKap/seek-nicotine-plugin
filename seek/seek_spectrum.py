@@ -16,6 +16,7 @@ Nicotine+ does not come with numpy, so this only uses the standard library.
 import array
 import cmath
 import math
+import operator
 import os
 import shutil
 import struct
@@ -31,8 +32,8 @@ LOSSY = {".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wma", ".mp2", ".mpc"}
 AUDIO = LOSSLESS | LOSSY
 
 FFT_SIZE = 4096
-WINDOWS = 360              # Moments looked at, spread across the file. Must be even.
-WIDTH, HEIGHT = 720, 360   # Size of the picture
+WINDOWS = 720              # Moments looked at, spread across the file. Must be even.
+WIDTH, HEIGHT = 720, 720   # Size of the picture
 MAX_SECONDS = 900          # Enough of a long mix. An encoder treats all of it alike.
 RANGE_DB = 100
 
@@ -78,7 +79,8 @@ def check(path):
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
-    cutoff, cliff = find_cutoff(_average(columns), rate)
+    # The limits below were measured on every other moment. The rest are there for a sharper picture.
+    cutoff, cliff = find_cutoff(_average(columns[::2]), rate)
     kbps = 0
 
     # A decoded excerpt says nothing about the length of the whole file
@@ -94,6 +96,16 @@ def check(path):
         # A line across a recording that merely fades would look like an accusation
         "png": _picture(columns, cutoff if cliff >= CLIFF_DB else None, rate / 2)
     }
+
+
+def is_current(picture):
+    """Whether a saved picture is as sharp as they are drawn now. They used to be half as high."""
+
+    try:
+        with open(picture, "rb") as handle:
+            return handle.read(24)[16:] == struct.pack(">II", WIDTH, HEIGHT)
+    except OSError:
+        return False
 
 
 # Reading #
@@ -158,16 +170,22 @@ _TWIDDLES = [cmath.exp(-2j * math.pi * k / FFT_SIZE) for k in range(FFT_SIZE // 
 _TAPER = [0.5 - 0.5 * math.cos(2 * math.pi * i / (FFT_SIZE - 1)) for i in range(FFT_SIZE)]
 
 
+_STEPS = {FFT_SIZE // step: _TWIDDLES[::step] for step in (2 ** power for power in range(FFT_SIZE.bit_length() - 2))}
+
+
 def _fft(values):
+    """Most of the time of a check goes here, so it stops at four values and leaves the loops to map."""
 
     size = len(values)
 
-    if size == 2:
-        return [values[0] + values[1], values[0] - values[1]]
+    if size == 4:
+        first, second, third, fourth = values
+        a, b, c, d = first + third, first - third, second + fourth, (second - fourth) * -1j
+        return [a + c, b + d, a - c, b - d]
 
     even = _fft(values[::2])
-    odd = [t * v for t, v in zip(_TWIDDLES[::FFT_SIZE // size], _fft(values[1::2]))]
-    return [e + o for e, o in zip(even, odd)] + [e - o for e, o in zip(even, odd)]
+    odd = list(map(operator.mul, _STEPS[size], _fft(values[1::2])))
+    return [*map(operator.add, even, odd), *map(operator.sub, even, odd)]
 
 
 def _spectra(audio):
@@ -180,7 +198,7 @@ def _spectra(audio):
 
     # Skip fades at the start and end
     edge = int(min(5 * rate, frames * 0.05))
-    step = (frames - 2 * edge - FFT_SIZE) / (WINDOWS - 1)
+    step = (frames - 2 * edge - FFT_SIZE) / (WINDOWS - 2)    # The last one lies half a step into the edge
 
     def window(index):
         audio.setpos(edge + int(index * step))
@@ -206,7 +224,7 @@ def _spectra(audio):
         columns.append([abs(a - b) ** 2 for a, b in zip(half, mirror)])
 
         # This runs beside the interface in the same process. Let it breathe.
-        time.sleep(0.002)
+        time.sleep(0.001)
 
     if max(map(max, columns)) <= 0:
         raise SpectrumError("the file is silent")
@@ -342,7 +360,7 @@ def _picture(columns, cutoff, nyquist):
 
         for index, column in enumerate(pixels):
             # Dashed line where the sound stops
-            dash = row == cutoff_row and index // 4 % 2
+            dash = row // 2 == cutoff_row // 2 and index // 8 % 2
             line += bytes([255 if dash else column[row]]) * repeat
 
         rows.append(b"\0" + bytes(line))

@@ -20,6 +20,7 @@ import seek_rules
 import seek_spectrum
 
 GTK4 = Gtk.get_major_version() >= 4
+PICTURE_HEIGHT = 360       # On the screen, to begin with
 MARKS = {seek_spectrum.GOOD: "✓", seek_spectrum.UNSURE: "·", seek_spectrum.SUSPECT: "⚠"}
 
 
@@ -40,29 +41,127 @@ def describe(finding):
     return f"{MARKS[finding['level']]} {finding['short']}"
 
 
-def spectrogram(path, nyquist, height=seek_spectrum.HEIGHT):
-    """The picture with its scale."""
+def spectrogram(path, nyquist, height=PICTURE_HEIGHT, stretch=False):
+    """The picture with its scale. With stretch, it grows and shrinks with the window."""
 
     width = seek_spectrum.WIDTH
-    overlay = Gtk.Overlay(halign=Gtk.Align.START, valign=Gtk.Align.START)
-    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, width, height, False)
+    place = Gtk.Align.FILL if stretch else Gtk.Align.START
+    overlay = Gtk.Overlay(halign=place, valign=place, hexpand=stretch, vexpand=stretch)
+    pixbuf = (GdkPixbuf.Pixbuf.new_from_file(path) if stretch else
+              GdkPixbuf.Pixbuf.new_from_file_at_scale(path, width, height, False))
 
     if GTK4:
         picture = Gtk.Picture.new_for_paintable(Gdk.Texture.new_for_pixbuf(pixbuf))
-        picture.set_size_request(width, height)
+
+        if hasattr(Gtk, "ContentFit"):
+            picture.set_content_fit(Gtk.ContentFit.FILL)
+        else:
+            picture.set_keep_aspect_ratio(False)
+
         overlay.set_child(picture)
     else:
-        overlay.add(Gtk.Image.new_from_pixbuf(pixbuf))
+        # An image is never smaller than its picture, so it lies on top of something that can be
+        picture = Gtk.DrawingArea()
+        image = Gtk.Image(halign=Gtk.Align.START, valign=Gtk.Align.START)
+        shown = []
 
+        def fit(_picture, space):
+            size = [space.width, space.height]
+
+            if size != shown and min(size) > 1:
+                shown[:] = size
+                image.set_from_pixbuf(pixbuf.scale_simple(*size, GdkPixbuf.InterpType.BILINEAR))
+
+        picture.connect("size-allocate", fit)
+        overlay.add(picture)
+        overlay.add_overlay(image)
+
+    picture.set_size_request(*((width // 2, height // 2) if stretch else (width, height)))
     step = 5000 if nyquist < 30000 else 10000
 
     for hz in range(step, int(nyquist), step):
-        label = Gtk.Label(halign=Gtk.Align.START, valign=Gtk.Align.START, margin_start=6,
-                          margin_top=max(0, round(height * (1 - hz / nyquist)) - 9))
+        label = Gtk.Label(halign=Gtk.Align.START, valign=Gtk.Align.START)
         label.set_markup(f'<span foreground="white" background="black" size="small"> {hz // 1000} kHz </span>')
         overlay.add_overlay(label)
 
+    def put(overlay, label, space):
+        """Every mark stays at its pitch, however high the picture is."""
+
+        # Holding on to the labels or the picture here would keep them from being cleaned up
+        if not isinstance(label, Gtk.Label):
+            return False
+
+        hz = int(label.get_text().split()[0]) * 1000
+        size = label.get_preferred_size()[1]
+        space.x, space.width, space.height = 6, size.width, size.height
+        space.y = max(0, round(overlay.get_child().get_allocated_height() * (1 - hz / nyquist) - size.height / 2))
+        return True
+
+    overlay.connect("get-child-position", put)
     return overlay
+
+
+class ColumnWidths:
+    """Lets the columns of a Nicotine+ list keep their width when they are moved.
+
+    Nicotine+ takes the width away from whichever column comes last, and does not give it back when
+    the column is moved again. It shrinks, the others jump, and it can no longer be resized.
+    """
+
+    def __init__(self, tree_view, safely):
+
+        self.tree_view = tree_view
+        self.view = tree_view.widget
+        self.usual = {name: data.get("width") for name, data in tree_view._columns.items()}
+        self.widths = {}
+        self.handlers = [(self.view, self.view.connect("columns-changed", safely(self.settle)))]
+
+        for column in self.view.get_columns():
+            self.remember(column)
+            self.handlers += [(column, column.connect("notify::fixed-width", safely(self.remember))),
+                              (column, column.connect("notify::visible", safely(self.on_visible)))]
+
+        self.safe_settle = safely(self.settle)
+
+    def detach(self):
+
+        for widget, handler in self.handlers:
+            widget.disconnect(handler)
+
+        self.handlers.clear()
+
+    def remember(self, column, *_args):
+
+        if column.get_fixed_width() > 0:
+            self.widths[column.id] = column.get_fixed_width()
+
+    def on_visible(self, *_args):
+        # Nicotine+ only looks at the columns after this
+        GLib.idle_add(self.safe_settle)
+
+    def settle(self, *_args):
+
+        columns = [column for column in self.view.get_columns() if column.get_visible()]
+
+        if not self.handlers:
+            return
+
+        for column in columns:
+            is_last = column is columns[-1]
+            usual = self.usual.get(column.id)
+
+            if column.get_fixed_width() <= 0:
+                width = self.widths.get(column.id)
+
+                # It was last from the start, so it only has the width it was drawn with
+                if width is None and not is_last:
+                    width = min((size for size in (column.get_width(), usual) if size and size > 0), default=None)
+
+                if width:
+                    column.set_fixed_width(width)
+
+            if not is_last and usual is not None and column.type != "icon":
+                column.set_resizable(True)
 
 
 def attach(plugin):
@@ -86,6 +185,7 @@ class Interface:
         self.window = window
         self.dialogs = {}       # key: SpectrumWindow
         self.lists = []         # (tree view, column, renderer) drawn by Seek
+        self.widths = {}        # id of a tree view: ColumnWidths
         self.menu_section = None
         self.tidy_windows = set()
         self.search_pages = {}  # id of a search tab: SearchPage
@@ -93,6 +193,8 @@ class Interface:
         downloads = window.downloads
         self._draw(downloads.tree_view, "user", self._draw_user)
         self._draw(downloads.tree_view, "status", self._draw_status)
+        self._keep_widths(downloads.tree_view)
+        self._keep_widths(window.uploads.tree_view)
 
         menu = downloads.popup_menu
         menu.add_items(("", None), *((f"#{name}", plugin.safely(function)) for name, function in self.menu_items()))
@@ -135,6 +237,11 @@ class Interface:
             extras.detach()
 
         self.search_pages.clear()
+
+        for widths in self.widths.values():
+            widths.detach()
+
+        self.widths.clear()
 
         for _tree_view, column, renderer in self.lists:
             column.set_cell_data_func(renderer, None)
@@ -227,6 +334,11 @@ class Interface:
         open_views = {id(page.tree_view) for page in pages}
         open_views.add(id(self.window.downloads.tree_view))
         self.lists = [entry for entry in self.lists if id(entry[0]) in open_views]
+        open_views.add(id(self.window.uploads.tree_view))
+
+        for name in [name for name in self.widths if name not in open_views]:
+            self.widths.pop(name).detach()
+
         self.search_pages = {id(page): self.search_pages[id(page)] for page in pages if id(page) in self.search_pages
                              and self.search_pages[id(page)].page is page}
 
@@ -237,10 +349,14 @@ class Interface:
         if id(page) not in self.search_pages:
             self._draw(page.tree_view, "user", self._draw_user)
             self._draw(page.tree_view, "quality", self._draw_quality)
+            self._keep_widths(page.tree_view)
 
             # Imported here, because it needs this file
             import seek_search
             self.search_pages[id(page)] = seek_search.SearchPage(self, page)
+
+    def _keep_widths(self, tree_view):
+        self.widths[id(tree_view)] = ColumnWidths(tree_view, self.plugin.safely)
 
     def _draw(self, tree_view, column_id, function):
 
@@ -333,15 +449,16 @@ class Interface:
 
         for transfer in transfers:
             key = self.plugin.key(transfer.username, transfer.virtual_path)
-            has_picture = key in self.plugin.results and os.path.isfile(self.plugin.picture_path(key))
+            picture = self.plugin.picture_path(key)
+            has_picture = key in self.plugin.results and os.path.isfile(picture)
 
-            if not has_picture and key not in self.plugin.pending:
+            if not (has_picture and seek_spectrum.is_current(picture)) and key not in self.plugin.pending:
                 path, exists = core.downloads.get_complete_download_file_path(
                     transfer.username, transfer.virtual_path, transfer.size, transfer.folder_path)
 
                 if exists:
                     self.plugin.check(transfer.username, transfer.virtual_path, path)
-                else:
+                elif not has_picture:
                     self.plugin.failed[key] = ("the file is not in your download folder. "
                                                "It may be unfinished, moved or renamed")
 
@@ -366,8 +483,8 @@ class SpectrumWindow:
 
         self.interface = interface
         self.key = key
-        self.window = Gtk.Window(title=name, transient_for=interface.window.widget, destroy_with_parent=True,
-                                 resizable=False)
+        self.window = Gtk.Window(title=name, transient_for=interface.window.widget, destroy_with_parent=True)
+        self.window.set_default_size(seek_spectrum.WIDTH + 36, PICTURE_HEIGHT + 150)
         on_close(self.window, interface.plugin.safely(self.on_close))
 
         self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=18, margin_bottom=18,
@@ -375,9 +492,13 @@ class SpectrumWindow:
 
         if GTK4:
             self.window.set_child(self.box)
+            self.box.set_focusable(True)
         else:
             self.window.add(self.box)
+            self.box.set_can_focus(True)
 
+        # Otherwise the text gets the focus, and starts out selected
+        self.window.set_focus(self.box)
         self.update()
 
     def on_close(self, *_args):
@@ -404,7 +525,7 @@ class SpectrumWindow:
             self._add_text(finding["text"])
 
             if os.path.isfile(picture):
-                self._add(spectrogram(picture, finding["nyquist"]))
+                self._add(spectrogram(picture, finding["nyquist"], stretch=True))
                 self._add_text("Time runs from left to right, pitch from bottom to top. A flat edge with nothing "
                                "above it is how a converted file looks. This is a hint, not proof: your ears decide.",
                                small=True)

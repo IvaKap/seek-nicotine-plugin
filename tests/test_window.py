@@ -134,7 +134,15 @@ class Plugin(BasePlugin):
         self.size = (self._overlay().get_allocated_width(), self._overlay().get_allocated_height())
         assert min(self.size) > 100, self.size
         window = self.dialog.window
-        (window.set_default_size if report["gtk"] >= 4 else window.resize)(self.size[0] + 236, self.size[1] + 350)
+        assert window.get_resizable()
+        size = (self.size[0] + 236, self.size[1] + 350)
+        if report["gtk"] >= 4:
+            # On Windows, a program can only choose the size of a window that is not on the screen yet
+            window.set_visible(False)
+            window.set_default_size(*size)
+            window.present()
+        else:
+            window.resize(*size)
 
     def bigger_picture(self):
         from gi.repository import Gtk

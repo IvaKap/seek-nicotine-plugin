@@ -15,20 +15,29 @@ jobs:
       fail-fast: false
       matrix:
         system: [windows-latest, macos-15, ubuntu-latest]
-        nicotine: ["3.3.10", "3.3.11"]
-    name: ${{ matrix.system }}, Nicotine+ ${{ matrix.nicotine }}
+    name: ${{ matrix.system }}
     runs-on: ${{ matrix.system }}
     steps:
       - uses: actions/checkout@v4
+      # Both versions in one job: GitHub is often short of Macs, and a job that gets none fails
       - uses: actions/checkout@v4
         with:
           repository: nicotine-plus/nicotine-plus
-          ref: ${{ matrix.nicotine }}
-          path: nicotine-plus
+          ref: "3.3.10"
+          path: nicotine-plus-3.3.10
+      - uses: actions/checkout@v4
+        with:
+          repository: nicotine-plus/nicotine-plus
+          ref: "3.3.11"
+          path: nicotine-plus-3.3.11
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python tests/run.py nicotine-plus
+      - name: Nicotine+ 3.3.10
+        run: python tests/run.py nicotine-plus-3.3.10
+      - name: Nicotine+ 3.3.11
+        if: ${{ !cancelled() }}
+        run: python tests/run.py nicotine-plus-3.3.11
       - run: python build.py
 
   linux-window:

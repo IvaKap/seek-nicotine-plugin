@@ -105,7 +105,7 @@ class ImportWindow:
     def say(self, text):
         # Addresses can be clicked
         text = GLib.markup_escape_text(text)
-        self.message.set_markup(re.sub(r"https://[^\s,]+", lambda match: f'<a href="{match[0]}">{match[0]}</a>', text))
+        self.message.set_markup(re.sub(r"https://[^\s,]*[^\s,.]", lambda match: f'<a href="{match[0]}">{match[0]}</a>', text))
 
     def on_close(self, *_args):
         self.request += 1
@@ -156,7 +156,8 @@ class ImportWindow:
 
         if result["total"] is None:
             text += (" YouTube only shows 15 videos without a key. For the whole playlist, sign in, or add a free "
-                     "YouTube API key in Preferences > Plugins > Seek > Settings.")
+                     "YouTube API key in Preferences > Plugins > Seek > Settings. How to get one: "
+                     + seek_links.KEYS_GUIDE)
         elif result["total"] > found:
             text += f" The list has {result['total']}: the others are repeated, unavailable or past the limit."
 
@@ -184,8 +185,9 @@ class ImportWindow:
 
         if not all(client):
             self.say("Google wants every program to be registered before it may see private playlists, and Seek is too "
-                     "small for that. You can register it for yourself in about ten minutes, for free. The plugin's "
-                     "README tells you how. For playlists that are public or unlisted, just paste the link.")
+                     "small for that. You can register it for yourself in about five minutes, for free. These are the "
+                     f"steps: {seek_links.KEYS_GUIDE}\n\nFor playlists that are public or unlisted, just paste the "
+                     "link.")
             return
 
         self.request += 1

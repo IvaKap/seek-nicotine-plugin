@@ -114,11 +114,11 @@ class Plugin(BasePlugin):
                 "type": "string"
             },
             "google_client_id": {
-                "description": "Google client ID (for your private playlists, see the plugin's README)",
+                "description": "Google client ID (free, needed for your private YouTube playlists)",
                 "type": "string"
             },
             "google_client_secret": {
-                "description": "Google client secret",
+                "description": "Google client secret (Google shows it together with the client ID)",
                 "type": "string"
             }
         }

@@ -8,6 +8,7 @@ import json
 import re
 import unicodedata
 
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
 from urllib.request import Request, urlopen
 
@@ -16,6 +17,7 @@ USER_AGENT = "SeekPlugin/0.5 (Nicotine+ plugin)"
 TIMEOUT = 6
 MAX_BYTES = 4 * 1024 * 1024
 
+KEYS_GUIDE = "https://github.com/IvaKap/seek-nicotine-plugin/blob/main/docs/keys.md"
 YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
                  "youtu.be", "www.youtu.be"}
 DISCOGS_HOSTS = {"discogs.com", "www.discogs.com"}
@@ -25,6 +27,7 @@ class LinkError(Exception):
     """The link could not be turned into a search. The message is for the user."""
 
     status = None       # The number a site answered with, such as 404
+    body = b""          # What else it said
 
 
 def provider(text):
@@ -81,6 +84,13 @@ def _fetch_bytes(url, headers=None, data=None, timeout=TIMEOUT):
     except Exception as error:
         problem = LinkError(f"the site did not answer ({error})")
         problem.status = getattr(error, "code", None)
+
+        if isinstance(error, HTTPError):
+            try:
+                problem.body = error.read(MAX_BYTES)
+            except Exception:
+                pass        # The number has to do
+
         raise problem from error
 
 

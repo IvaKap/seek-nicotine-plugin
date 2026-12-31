@@ -12,6 +12,7 @@ import re
 
 from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlparse
 
+import seek_google
 import seek_links
 import seek_rules
 
@@ -78,9 +79,12 @@ def _playlist(url, key, google_headers):
         if error.status == 404:
             raise LinkError("YouTube does not know this playlist, or it is private. "
                             "Set it to public or unlisted, or sign in to YouTube") from error
+        if (google_headers or key) and (reason := seek_google.refusal(error)):
+            raise reason from error
         if key and google_headers is None and error.status in {400, 401, 403}:
             raise LinkError("YouTube did not accept the API key in the plugin's settings. "
-                            "Correct it, or remove it to read 15 videos without a key") from error
+                            "Correct it, or remove it to read 15 videos without a key. How to get one: "
+                            + seek_links.KEYS_GUIDE) from error
         raise
 
     return [(seek_links.query_from_title(title, channel), title) for title, channel in videos], total

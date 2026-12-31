@@ -75,7 +75,12 @@ class Plugin(BasePlugin):
 
     def windows(self):
         self.seek.ui.review.on_import()
-        assert self.seek.ui.review.importer is not None
+        importer = self.seek.ui.review.importer
+        assert importer is not None
+        importer.on_sign_in()       # Without a client ID it says where to get one, with a link that works
+        assert f'<a href="{sys.modules["seek_links"].KEYS_GUIDE}">' in importer.message.get_label()
+        importer.say(f"See {sys.modules['seek_links'].KEYS_GUIDE}.")
+        assert 'keys.md"' in importer.message.get_label(), importer.message.get_label()
 
     def columns(self):
         """A column that has been last gets its width back, and stays that way for the last one."""

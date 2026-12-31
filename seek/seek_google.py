@@ -12,6 +12,7 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -26,8 +27,38 @@ SCOPE = "https://www.googleapis.com/auth/youtube.readonly"      # Can look, but 
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 API = "https://www.googleapis.com/youtube/v3/"
 TIMEOUT = 20
+NO_YOUTUBE = ("Google did not let Seek see your YouTube account. Sign out, sign in again, and tick the box for YouTube "
+              "if there is one")
 PAGE = ("<!doctype html><meta charset=utf-8><title>Seek</title><body style='font: 16px system-ui; padding: 3rem'>"
         "<h2>{}</h2><p>You can close this tab and go back to Nicotine+.</p>")
+
+
+def refusal(error):
+    """Why the YouTube API said no, as a LinkError that tells what to do about it. None if it gave no known reason."""
+
+    try:
+        answer = json.loads(error.body)["error"]
+        message = str(answer.get("message") or "")
+        reasons = {item.get("reason") for item in (answer.get("errors") or []) + (answer.get("details") or [])}
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+    if reasons & {"accessNotConfigured", "SERVICE_DISABLED"}:
+        project = re.search(r"project[ =](\d+)", message)
+        address = ("https://console.cloud.google.com/apis/api/youtube.googleapis.com/overview?project=" + project[1]
+                   if project else "https://console.cloud.google.com/apis/library/youtube.googleapis.com")
+        text = f"YouTube Data API v3 is not enabled in your Google project. Click Enable at {address}, wait a few " \
+               "minutes, and try again"
+    elif reasons & {"insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"}:
+        text = NO_YOUTUBE
+    elif reasons & {"quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded"}:
+        text = "your Google project has used up what YouTube allows in a day. Try again tomorrow"
+    else:
+        return None
+
+    problem = LinkError(text)
+    problem.status = error.status
+    return problem
 
 
 class Google:
@@ -93,6 +124,10 @@ class Google:
         tokens = self._ask(client_id, secret, grant_type="authorization_code", code=answer["code"],
                            code_verifier=verifier, redirect_uri=address)
 
+        if SCOPE not in str(tokens.get("scope") or SCOPE).split():
+            self.access_token = ""
+            raise LinkError(NO_YOUTUBE)
+
         if not tokens.get("refresh_token"):
             raise LinkError("Google did not allow Seek to come back later")
 
@@ -142,10 +177,11 @@ class Google:
             tokens = seek_links._fetch_json(TOKEN_URL, data=data, timeout=TIMEOUT)
         except LinkError as error:
             if error.status == 401:
-                raise LinkError("Google did not accept the client ID and secret in the plugin's settings") from error
+                raise LinkError("Google did not accept the client ID and secret in the plugin's settings. Compare "
+                                f"them with the steps at {seek_links.KEYS_GUIDE}") from error
             if error.status == 400:
                 raise LinkError("Google wants you to sign in again. While your Google project is in testing, "
-                                "that is once a week") from error
+                                f"that is once a week. How to avoid it: {seek_links.KEYS_GUIDE}") from error
             raise
 
         self.access_token = str(tokens.get("access_token") or "")
@@ -180,8 +216,9 @@ class Google:
                     **({"pageToken": page} if page else {})}), headers, timeout=TIMEOUT)
             except LinkError as error:
                 if error.status == 403:
-                    raise LinkError("Google said no. Is YouTube Data API v3 enabled in your Google project, and did "
-                                    "you tick the box for YouTube when you signed in?") from error
+                    raise refusal(error) or LinkError(
+                        "Google said no. Is YouTube Data API v3 enabled in your Google project, and did "
+                        "you tick the box for YouTube when you signed in?") from error
                 raise
 
             for playlist in data.get("items") or []:

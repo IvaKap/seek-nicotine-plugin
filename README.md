@@ -41,11 +41,11 @@ Good to know:
 | List | What you need |
 |---|---|
 | YouTube playlist, up to 15 videos | Nothing. The playlist has to be public or unlisted |
-| Longer YouTube playlist | A free [YouTube Data API key](https://console.cloud.google.com/apis/library/youtube.googleapis.com) |
-| Your private playlists and Liked videos | [Your own Google sign-in](#your-private-youtube-playlists), about ten minutes to set up |
-| Discogs wantlist and catalogues | A free [Discogs token](https://www.discogs.com/settings/developers) |
+| Longer YouTube playlist | A free [YouTube API key](docs/keys.md#youtube-api-key) |
+| Your private playlists and Liked videos | A free [Google client ID and secret](docs/keys.md#google-client-id-and-secret) |
+| Discogs wantlist and catalogues | A free [Discogs token](docs/keys.md#discogs-token) |
 
-Paste the key or token in **Preferences → Plugins → Seek → Settings**. YouTube does not share mixes and Watch later with any program.
+**[Getting your keys](docs/keys.md)** shows where to find each of them, step by step. Paste them in **Preferences → Plugins → Seek → Settings**. YouTube does not share mixes and Watch later with any program.
 
 **Checks the quality of what you download.** When a song finishes, Seek looks at how high the sound in it reaches. MP3s throw away the highest sounds, and turning one into a FLAC does not bring them back. The result appears next to "Finished" in your downloads:
 
@@ -73,19 +73,6 @@ This is a hint, not proof. Tried on 39 real recordings and 39 copies made from M
 **Keeps your columns in shape.** In Nicotine+, a column that you move to the end of a list loses its width, and stays narrow when you move it back. With Seek, columns in your search results, downloads and uploads keep their width.
 
 Nearly everything can be switched off in the plugin's settings.
-
-### Your private YouTube playlists
-
-Google only lets registered programs see private playlists, and registering Seek for everybody is a long process meant for companies. You can register it for yourself, for free. If that sounds like too much, set a playlist to unlisted and paste its link instead.
-
-1. Open the [Google Cloud Console](https://console.cloud.google.com/projectcreate) and create a project. Any name will do.
-2. Enable the [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com) for it.
-3. Open [Google Auth Platform](https://console.cloud.google.com/auth/overview), click **Get started**, and choose **External** as the audience.
-4. Under **Audience**, add your own Google address as a test user.
-5. Under **Clients**, create a client of the type **Desktop app**. Copy its client ID and secret into **Preferences → Plugins → Seek → Settings**.
-6. Click **Import…** in the Seek tab, then **Sign In to YouTube**. Google warns that it has not checked this app. That is expected, because the app is yours.
-
-Seek can only look at your YouTube account, not change it. While your project is in testing, Google wants you to sign in again every week.
 
 ## Installing
 

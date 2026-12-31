@@ -2,6 +2,8 @@
 """python3 tests/test_google.py (opens a port on this computer, but asks Google nothing)"""
 import base64
 import hashlib
+import io
+import json
 import os
 import stat
 import sys
@@ -90,6 +92,47 @@ class GoogleTest(unittest.TestCase):
         with self.assertRaisesRegex(seek_links.LinkError, "nothing came back"):
             self.google.sign_in("id", "secret", lambda _url: self.google.cancel())
         self.assertFalse(self.google.is_signed_in())
+
+    def test_no_youtube(self):
+        """Signed in, but without the permission that was asked for"""
+        tokens = {"access_token": "short", "refresh_token": "long", "scope": "openid"}
+        with (patch.object(seek_links, "_fetch_json", return_value=tokens),
+              self.assertRaisesRegex(seek_links.LinkError, "tick the box")):
+            self.google.sign_in("id", "secret", self.answer(code="right"))
+        self.browser.join()
+        self.assertFalse(self.google.is_signed_in())
+
+    def test_refusals(self):
+        """What Google really says goes through the same path as over the network"""
+        def says(reason, message=""):
+            body = json.dumps({"error": {"code": 403, "message": message, "errors": [{"reason": reason}]}}).encode()
+            return patch.object(seek_links, "urlopen", side_effect=lambda *_args, **_options: self.raises(body))
+
+        self.google.access_token, self.google.expires = "short", float("inf")
+        liked = "https://www.youtube.com/playlist?list=LL"
+        other = "https://www.youtube.com/playlist?list=PL123"
+        off = "YouTube Data API v3 has not been used in project 1234 before or it is disabled."
+
+        for ask in (lambda: self.google.playlists("id", "secret"),
+                    lambda: seek_lists.read(liked, google_headers=lambda: self.google.headers("id", "secret")),
+                    lambda: seek_lists.read(other, youtube_key="k")):
+            with says("accessNotConfigured", off), self.assertRaisesRegex(seek_links.LinkError, "project=1234,"):
+                ask()
+            with says("insufficientPermissions"), self.assertRaisesRegex(seek_links.LinkError, "tick the box"):
+                ask()
+            with says("quotaExceeded"), self.assertRaisesRegex(seek_links.LinkError, "tomorrow"):
+                ask()
+
+        with says("forbidden"), self.assertRaisesRegex(seek_links.LinkError, "did not accept the API key"):
+            seek_lists.read(other, youtube_key="k")
+        for body in (b"", b"<html>", b"[]", b'{"error": "x"}', b'{"error": {"errors": ["x"]}}'):
+            error = seek_links.LinkError("x")
+            error.body = body
+            self.assertIsNone(seek_google.refusal(error))
+
+    @staticmethod
+    def raises(body):
+        raise HTTPError("https://x", 403, "Forbidden", {}, io.BytesIO(body))
 
     def test_playlists(self):
         self.google.access_token, self.google.expires = "short", float("inf")

@@ -196,6 +196,10 @@ class Interface:
         self._keep_widths(downloads.tree_view)
         self._keep_widths(window.uploads.tree_view)
 
+        # Imported here, like everything else that needs GTK
+        import seek_compact
+        self.compact = seek_compact.CompactDownloads(self)
+
         menu = downloads.popup_menu
         menu.add_items(("", None), *((f"#{name}", plugin.safely(function)) for name, function in self.menu_items()))
         menu.update_model()
@@ -237,6 +241,7 @@ class Interface:
             extras.detach()
 
         self.search_pages.clear()
+        self.compact.detach()
 
         for widths in self.widths.values():
             widths.detach()
@@ -278,7 +283,9 @@ class Interface:
         self.review.refresh()
 
     def redraw_downloads(self):
-        """For the minutes that a stuck download has been stuck."""
+        """For the minutes that a stuck download has been stuck, and for a changed setting."""
+
+        self.compact.follow_setting()
 
         if self.window.current_page_id == self.window.downloads_page.id:
             self.window.downloads.tree_view.widget.queue_draw()
@@ -396,25 +403,25 @@ class Interface:
         if transfer is None:
             return
 
-        if transfer.status != "Finished":
-            text = transfer.virtual_path and self.plugin.downloads.stuck_for(transfer)
-
-            if text:
-                renderer.set_property("text", text)
-
-            return
-
         key = self.plugin.key(transfer.username, transfer.virtual_path)
-        finding = self.plugin.results.get(key)
+        status = model.get_value(iterator, indexes["status"]) or ""
+        finding = note = None
 
-        if key in self.plugin.pending:
-            text = "checking…"
-        elif finding is not None:
-            text = describe(finding)
-        else:
-            return
+        if transfer.status != "Finished":
+            note = transfer.virtual_path and self.plugin.downloads.stuck_for(transfer)
 
-        renderer.set_property("text", f"{model.get_value(iterator, indexes['status'])}  {text}")
+        elif key in self.plugin.pending:
+            note = "checking…"
+
+        elif key in self.plugin.results:
+            finding = self.plugin.results[key]
+            note = describe(finding)
+
+        if self.compact.is_on:
+            self.compact.write_status(renderer, transfer, status, note, finding)
+
+        elif note:
+            renderer.set_property("text", f"{status}  {note}" if transfer.status == "Finished" else note)
 
     # Menu #
 

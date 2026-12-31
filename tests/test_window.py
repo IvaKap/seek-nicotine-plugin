@@ -30,7 +30,8 @@ class Plugin(BasePlugin):
     def loaded_notification(self):
         for delay, step in ((4, self.look), (5, self.search), (8, self.results), (9, self.windows), (10, self.columns),
                             (11, self.spectrum), (12, self.bigger), (14, self.bigger_picture), (15, self.trash),
-                            (16, self.update), (17, self.moved), (18, self.clear_moved), (20, self.leave)):
+                            (16, self.update), (17, self.moved), (18, self.clear_moved),
+                            (19, self.compact), (20, self.not_compact), (21, self.leave)):
             events.schedule(delay=delay, callback=self.safely(step))
 
     def safely(self, step):
@@ -199,9 +200,61 @@ class Plugin(BasePlugin):
         assert not core.downloads.transfers, core.downloads.transfers
         assert not page.paths, page.paths
 
+    def _look_of_downloads(self):
+        """The columns that show, how high the rows are, and what the cells of the first file say."""
+        page = self.window.downloads
+        view, model = page.tree_view.widget, page.tree_view.widget.get_model()
+        heights, cells = set(), {}
+        def look(model, path, iterator):
+            heights.add(view.get_background_area(path, None).height)
+            transfer = page.tree_view.get_row_value(iterator, "transfer_data")
+            for column in view.get_columns():
+                column.cell_set_cell_data(model, iterator, False, False)
+                cell = column.get_cells()[0]
+                if transfer.virtual_path == "x\\\\1.flac" and column.id in {"filename", "status", "size", "percent"}:
+                    kind = "value" if column.id == "percent" else "text"
+                    cells[column.id] = cell.get_visible() and cell.get_property(kind)
+        model.foreach(look)
+        return [column.id for column in view.get_columns() if column.get_visible()], heights, cells
+
+    def compact(self):
+        """Users, folders and files share a column, and every row is as high as the next."""
+        self.window.change_main_page(self.window.downloads_page)
+        for number, (status, done) in enumerate((("Finished", 9), ("Transferring", 4), ("Queued", 0)), start=1):
+            core.downloads.enqueue_download("eve", f"x\\\\{number}.flac", folder_path=self.old, size=9 * 1024 * 1024)
+            transfer = core.downloads.transfers[f"evex\\\\{number}.flac"]
+            transfer.status, transfer.current_byte_offset = status, done * 1024 * 1024
+            events.emit("update-download", transfer)
+        columns, heights, cells = self._look_of_downloads()
+        assert columns == ["filename", "status", "percent", "size", "speed", "time_left"], columns
+        assert len(heights) == 1, heights
+        assert cells == {"filename": "1.flac", "status": "Finished", "size": "9 MiB", "percent": False}, cells
+        short_size = sys.modules["seek_compact"].short_size
+        assert short_size("15.4 MiB / 36.7 MiB") == "15.4 / 36.7 MiB"
+        assert short_size("900 KiB / 1.2 GiB") == "900 KiB / 1.2 GiB"
+        assert short_size("0 B / 37.7 MiB", False) == "37.7 MiB"
+        assert short_size("31 MiB") == "31 MiB"
+
+    def not_compact(self):
+        """Switched off, the list is the one of Nicotine+ again, and that is also what it remembers."""
+        from pynicotine.config import config
+        everything = ["user", "path", "file_type", "filename", "status", "queue_position", "percent", "size", "speed",
+                      "time_elapsed", "time_left"]
+        saved = config.sections["columns"]["download"]
+        assert list(saved) == everything and all(column["visible"] for column in saved.values()), saved
+        self.seek.settings["compact_downloads"] = False
+        self.seek.ui.redraw_downloads()
+        columns, heights, cells = self._look_of_downloads()
+        assert columns == everything, columns
+        assert len(heights) == 1, heights
+        assert cells["percent"] == 100 and cells["filename"] == "1.flac", cells
+        self.seek.settings["compact_downloads"] = True      # To be undone by switching the plugin off
+        self.seek.ui.redraw_downloads()
+
     def leave(self):
         core.pluginhandler.disable_plugin("seek")
         assert "seek" not in self.window.tabs
+        assert len(self._look_of_downloads()[0]) == 11, self._look_of_downloads()
         with open(os.path.join(HOME, "report.json"), "w") as handle:
             json.dump(report, handle)
         core.quit()

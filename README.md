@@ -68,6 +68,8 @@ This is a hint, not proof. Tried on 39 real recordings and 39 copies made from M
 
 **Turns links into searches.** Paste a YouTube, Bandcamp or Discogs link into the normal search box. A moment later it turns into the artist and title. Read it, change it if you like, and press Enter.
 
+**Makes the Downloads tab compact.** Users, folders and files share one column, so nothing repeats and names have room. Only what is unfinished has a progress bar, and what is fine keeps quiet. To bring back a column, right-click the column titles. To get the list of Nicotine+ back as it was, switch it off in the settings.
+
 **Shows who delivers.** `name ↓12` means you have downloaded 12 files from that user, and `name ↓9 of 19` that 10 others never arrived. It shows in your search results and downloads, and it starts from your current download list.
 
 **Keeps your columns in shape.** In Nicotine+, a column that you move to the end of a list loses its width, and stays narrow when you move it back. With Seek, columns in your search results, downloads and uploads keep their width.
@@ -122,7 +124,7 @@ python3 tests/run.py /path/to/nicotine-plus
 
 They also run on GitHub for every change, on all three systems. One of them opens a real Nicotine+ window, if GTK is installed. `python3 build.py` makes the zip.
 
-Only `seek_ui.py`, `seek_search.py`, `seek_review.py`, `seek_catalogues.py`, `seek_import.py` and `seek_tidy.py` depend on how the Nicotine+ window is built. If an update breaks them, links and quality checks keep working and results still appear in the log. Automatic downloads stop, because there would be nowhere to review them.
+Only `seek_ui.py`, `seek_compact.py`, `seek_search.py`, `seek_review.py`, `seek_catalogues.py`, `seek_import.py` and `seek_tidy.py` depend on how the Nicotine+ window is built. If an update breaks them, links and quality checks keep working and results still appear in the log. Automatic downloads stop, because there would be nowhere to review them.
 
 ## Thanks
 

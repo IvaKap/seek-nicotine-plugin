@@ -39,6 +39,7 @@ class Plugin(BasePlugin):
             "show_picks": True,
             "flag_fakes": True,
             "check_downloads": True,
+            "compact_downloads": True,
             "give_up_minutes": 10,
             "organise": False,
             "resolve_links": True,
@@ -51,6 +52,10 @@ class Plugin(BasePlugin):
             "google_client_secret": ""
         }
         self.metasettings = {
+            "compact_downloads": {
+                "description": "New compact view in the Downloads tab (switch it off for the old Nicotine+ view)",
+                "type": "bool"
+            },
             "auto_download": {
                 "description": "Download what your wishlist finds, and hold it in the Seek tab until you have decided",
                 "type": "bool"

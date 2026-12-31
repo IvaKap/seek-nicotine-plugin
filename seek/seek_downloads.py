@@ -10,6 +10,7 @@ import time
 
 from pynicotine import slskmessages
 from pynicotine.core import core
+from pynicotine.events import events
 from pynicotine.slskmessages import FolderContentsRequest
 from pynicotine.slskmessages import UserStatus
 from pynicotine.slskmessages import initial_token
@@ -23,6 +24,19 @@ WAITING = {"Queued", "Getting status"}
 # Reasons that say something about the other person. Logging off is not one: they may be back tomorrow.
 BROKEN_PROMISES = {"Cancelled", "Connection closed", "Connection timeout", "File read error.", "File not shared.",
                    "Banned", "Disallowed extension"}
+
+
+def set_folder(transfer, folder):
+    """Point a finished download at where its file went, so that opening it from the list still works.
+
+    Nicotine+ 3.3.10 finds the row of a download by this folder, and crashes on clearing it when the folder
+    has changed in the meantime. So the row goes first, and comes back under the new folder.
+    """
+
+    events.emit("clear-download", transfer)
+    transfer.folder_path = folder
+    transfer.iterator = 0       # No row yet, but not new either, so the Downloads tab is not highlighted
+    events.emit("update-download", transfer)
 
 
 def move_into(folder, path):
@@ -269,7 +283,7 @@ class Downloads:
                 return moved, f"{os.path.basename(path)} could not be moved ({error})"
 
             if transfers.get(path) is not None:
-                transfers[path].folder_path = target    # So that opening it from the list still works
+                set_folder(transfers[path], target)
 
         for current in {os.path.dirname(path) for path in moved}:
             while os.path.abspath(current) != root:

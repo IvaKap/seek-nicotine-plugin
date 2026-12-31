@@ -30,7 +30,7 @@ class Plugin(BasePlugin):
     def loaded_notification(self):
         for delay, step in ((4, self.look), (5, self.search), (8, self.results), (9, self.windows), (10, self.columns),
                             (11, self.spectrum), (12, self.bigger), (14, self.bigger_picture), (15, self.trash),
-                            (16, self.update), (18, self.leave)):
+                            (16, self.update), (17, self.moved), (18, self.clear_moved), (20, self.leave)):
             events.schedule(delay=delay, callback=self.safely(step))
 
     def safely(self, step):
@@ -176,6 +176,28 @@ class Plugin(BasePlugin):
         self.seek.update = {"checked": 9e12, "found": {"version": "99.0", "url": "", "sha256": ""}}
         self.seek.ui.refresh()
         assert self.seek.ui.review.notice.get_visible()
+
+    def moved(self):
+        """Files that Seek has moved are still found in the list, under their new folder."""
+        self.window.change_main_page(self.window.downloads_page)
+        self.old, self.new = os.path.join(HOME, "old"), os.path.join(HOME, "new")
+        for name in ("One", "Two"):
+            core.downloads.enqueue_download("deja", f"x\\\\{name}.flac", folder_path=self.old, size=1)
+            transfer = core.downloads.transfers[f"dejax\\\\{name}.flac"]
+            transfer.status = "Finished"
+            events.emit("update-download", transfer)
+        assert self.window.downloads.grouping_mode == "folder_grouping", self.window.downloads.grouping_mode
+        sys.modules["seek_downloads"].set_folder(core.downloads.transfers["dejax\\\\One.flac"], self.new)
+
+    def clear_moved(self):
+        page = self.window.downloads
+        assert sum(len(files) for _row, files in page.paths.values()) == 2, page.paths
+        # Moved while the tab is not open
+        self.window.change_main_page(self.window.search_page)
+        sys.modules["seek_downloads"].set_folder(core.downloads.transfers["dejax\\\\Two.flac"], self.new)
+        page.on_clear_finished_filtered()
+        assert not core.downloads.transfers, core.downloads.transfers
+        assert not page.paths, page.paths
 
     def leave(self):
         core.pluginhandler.disable_plugin("seek")

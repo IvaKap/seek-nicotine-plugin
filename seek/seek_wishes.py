@@ -451,8 +451,7 @@ class Wishes:
 
         if keep:
             if transfer is not None:
-                # So that opening it from the downloads list still works
-                transfer.folder_path = os.path.dirname(file["path"])
+                seek_downloads.set_folder(transfer, os.path.dirname(file["path"]))
         else:
             if transfer is not None:
                 core.downloads.clear_downloads([transfer])

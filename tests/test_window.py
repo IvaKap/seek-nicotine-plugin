@@ -15,7 +15,7 @@ import unittest
 FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "seek")
 
 DRIVER = '''
-import json, os, sys, traceback
+import faulthandler, json, os, sys, traceback
 from unittest.mock import patch
 from pynicotine.core import core
 from pynicotine.events import events
@@ -23,6 +23,7 @@ from pynicotine.pluginsystem import BasePlugin
 
 HOME = os.environ["SEEK_TEST_HOME"]
 report = {"steps": [], "problems": []}
+faulthandler.dump_traceback_later(60)       # Says where it hangs, if it does
 
 
 class Plugin(BasePlugin):
@@ -235,26 +236,34 @@ class Plugin(BasePlugin):
         assert short_size("0 B / 37.7 MiB", False) == "37.7 MiB"
         assert short_size("31 MiB") == "31 MiB"
 
-    def not_compact(self):
-        """Switched off, the list is the one of Nicotine+ again, and that is also what it remembers."""
+    def _is_remembered(self):
+        """Nicotine+ remembers its own columns, whatever Seek does with them."""
         from pynicotine.config import config
         everything = ["user", "path", "file_type", "filename", "status", "queue_position", "percent", "size", "speed",
                       "time_elapsed", "time_left"]
         saved = config.sections["columns"]["download"]
         assert list(saved) == everything and all(column["visible"] for column in saved.values()), saved
+        return everything
+
+    def not_compact(self):
+        """Switched off, the list is the one of Nicotine+ again."""
+        everything = self._is_remembered()
         self.seek.settings["compact_downloads"] = False
         self.seek.ui.redraw_downloads()
         columns, heights, cells = self._look_of_downloads()
-        assert columns == everything, columns
+        assert columns == self._is_remembered() == everything, columns
         assert len(heights) == 1, heights
         assert cells["percent"] == 100 and cells["filename"] == "1.flac", cells
         self.seek.settings["compact_downloads"] = True      # To be undone by switching the plugin off
         self.seek.ui.redraw_downloads()
 
     def leave(self):
-        core.pluginhandler.disable_plugin("seek")
-        assert "seek" not in self.window.tabs
-        assert len(self._look_of_downloads()[0]) == 11, self._look_of_downloads()
+        try:
+            core.pluginhandler.disable_plugin("seek")
+            assert "seek" not in self.window.tabs
+            assert self._look_of_downloads()[0] == self._is_remembered(), self._look_of_downloads()
+        except Exception:       # Nicotine+ has to quit all the same, or nobody gets to see the report
+            report["problems"].append(traceback.format_exc())
         with open(os.path.join(HOME, "report.json"), "w") as handle:
             json.dump(report, handle)
         core.quit()
@@ -284,11 +293,15 @@ class WindowTest(unittest.TestCase):
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write(text)
 
-        result = subprocess.run(
-            [sys.executable, "-c", "import sys; from pynicotine import run; sys.exit(run())", "--isolated",
-             f"--config={os.path.join(home, 'config')}", f"--user-data={os.path.join(home, 'data')}"],
-            env={**os.environ, "SEEK_TEST_HOME": home}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, timeout=90, check=False)
+        try:
+            result = subprocess.run(
+                [sys.executable, "-c", "import sys; from pynicotine import run; sys.exit(run())", "--isolated",
+                 f"--config={os.path.join(home, 'config')}", f"--user-data={os.path.join(home, 'data')}"],
+                env={**os.environ, "SEEK_TEST_HOME": home}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, timeout=90, check=False)
+        except subprocess.TimeoutExpired as error:
+            self.fail("Nicotine+ did not quit\n" + (error.stdout or b"").decode("utf-8", "replace")[-6000:])
+
         log = result.stdout.decode("utf-8", "replace")
 
         self.assertTrue(os.path.exists(os.path.join(home, "report.json")), log[-6000:])
@@ -297,7 +310,10 @@ class WindowTest(unittest.TestCase):
             report = json.load(handle)
 
         print("GTK", report.get("gtk"), "did", ", ".join(report["steps"]))
-        self.assertEqual(report["problems"], [], log[-6000:])
+
+        if report["problems"]:
+            self.fail("\n".join((*report["problems"], log[-6000:])))
+
         self.assertNotIn("Seek: Something went wrong", log)
         self.assertNotIn("Seek: Could not", log)
         self.assertEqual(result.returncode, 0, log[-6000:])

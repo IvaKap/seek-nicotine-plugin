@@ -105,7 +105,6 @@ class CompactDownloads:
         self.plugin._save(SAVED, self._layout())
         self.is_on = False
         self.view.disconnect(self.handler)
-        self.tree_view.__dict__.pop("save_columns", None)
 
         for name in ("filename", "percent", "size", "speed", "time_left"):
             self.columns[name].set_cell_data_func(self.cells[name], None)
@@ -121,6 +120,10 @@ class CompactDownloads:
         self.columns["filename"].set_title(self.title)
         self._arrange(self.before)
         self._measure_rows()
+
+        # Only now, or Nicotine+ would remember columns that are not back yet
+        self._save_sorting()
+        self.tree_view.__dict__.pop("save_columns", None)
 
     # Columns #
 

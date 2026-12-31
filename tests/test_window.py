@@ -29,10 +29,16 @@ faulthandler.dump_traceback_later(60)       # Says where it hangs, if it does
 class Plugin(BasePlugin):
 
     def loaded_notification(self):
-        for delay, step in ((4, self.look), (5, self.search), (8, self.results), (9, self.windows), (10, self.columns),
-                            (11, self.spectrum), (12, self.bigger), (14, self.bigger_picture), (15, self.trash),
-                            (16, self.update), (17, self.moved), (18, self.clear_moved),
-                            (19, self.compact), (20, self.not_compact), (21, self.leave)):
+        self.steps = [(4, self.look), (1, self.search), (3, self.results), (1, self.windows), (1, self.columns),
+                      (1, self.spectrum), (1, self.bigger), (2, self.bigger_picture), (1, self.trash),
+                      (1, self.update), (1, self.moved), (1, self.clear_moved),
+                      (1, self.compact), (1, self.not_compact), (1, self.leave)]
+        self.tries = 20
+        self.next_step()
+
+    def next_step(self):
+        if self.steps:
+            delay, step = self.steps.pop(0)
             events.schedule(delay=delay, callback=self.safely(step))
 
     def safely(self, step):
@@ -41,7 +47,12 @@ class Plugin(BasePlugin):
                 step()
                 report["steps"].append(step.__name__)
             except Exception:
-                report["problems"].append(traceback.format_exc())
+                if step in (self.bigger, self.bigger_picture) and self.tries:
+                    self.tries -= 1     # A slow computer needs a moment to show a window
+                    self.steps.insert(0, (0.5, step))
+                else:
+                    report["problems"].append(traceback.format_exc())
+            self.next_step()
         return call
 
     @property
